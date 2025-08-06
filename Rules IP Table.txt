@@ -1,0 +1,185 @@
+SERANGAN : Ping of death, icmp, syn, udp, port scanning, brute force, ip spoff, NULL SCAN, XMAS SCAN, FIN SCAN
+
+192.168.101.76/24 : IP UBUNTU SERVER
+192.168.101.77/24 : IP KALI LINUX
+
+# Menyimmpan aturan agar tidak hilang saat direboot
+sudo apt install iptables-persistent
+sudo netfilter-persistent save
+
+sudo iptables -D INPUT 1 : untuk menghapus aturan iptables
+sudo iptables -I INPUT 1 : untuk memindahkan aturan iptables
+
+SYN FLOOD:sudo hping3 -S --flood -p 80 192.168.101.98
+ICMP : ping 192.168.101.98
+ip spoff : sudo hping3 -a 192.168.101.82 -S -p 80 192.168.101.81 -c 5
+PING OF DEATH : sudo hping3 -1 --flood --data 65000 192.168.43.22
+NULL SCAN : sudo nmap -sN 192.168.101.76
+XMAS SCAN : sudo nmap -sX 192.168.101.76
+FIN SCAN : sudo nmap -sF 192.168.101.76
+UDP FLOOD : sudo hping3 --flood --udp -p 80 192.168.101.98
+BRUTE FORCE : hydra -l ubuntu -P /usr/share/wordlists/rockyou.txt ssh://192.168.43.22 atau hydra -t 1 -l admin -P wordlist.txt ssh://192.168.101.81
+PORT SCANNING :sudo nmap -sS 192.168.43.22
+
+
+sudo apt update
+
+sudo apt install hping3
+
+sudo tail -f /var/log/syslog :UNTUK MENGECEK LOG
+
+sudo iptables -L -n -v : cek status rules/aturan
+
+sudo iptables -F : Flush (hapus semua rules di chain)
+sudo iptables -X : Delete (hapus semua user-defined chain)
+
+URUTAN IP TABLES : ICMP FLOOD, PING OF DEATH, IP Spoofing, PORT SCANNING, SYN FLOOD
+
+1. ICMP
+# IDS - Log serangan ICMP yang panjang (di atas 1000 byte)
+sudo iptables -A INPUT -p icmp --icmp-type 8 -s 192.168.101.99 \
+-m limit --limit 2/sec --limit-burst 5 \
+-j LOG --log-prefix "ICMP DETECTED: " --log-level 4
+
+# IPS - Blokir ICMP dengan panjang mencurigakan
+sudo iptables -A INPUT -p icmp --icmp-type 8 -s 192.168.101.99 -j DROP
+
+2. SYN FLOOD
+#Aturan iptables IDS untuk Deteksi SYN Flood
+sudo iptables -A INPUT -p tcp --syn -s 192.168.101.99 -m limit --limit 5/second --limit-burst 10 -j ACCEPT
+sudo iptables -A INPUT -p tcp --syn -s 192.168.101.82 -j LOG --log-prefix "SYN FLOOD DETECTED: "
+
+#blokir SYN Flood (IPS)
+sudo iptables -A INPUT -p tcp --syn -s 192.168.101.82 -j DROP
+
+3.PORT SCANNING
+#IDS & IPS
+sudo iptables -A INPUT -p tcp --syn -m recent --name portscan --set
+sudo iptables -A INPUT -p tcp --syn -m recent --name portscan --update --seconds 60 --hitcount 10 -j LOG --log-prefix "PORT SCAN DETECTED: "
+sudo iptables -A INPUT -p tcp --syn -m recent --name portscan --update --seconds 60 --hitcount 10 -j DROP
+
+
+# NULL scan
+sudo iptables -A INPUT -p tcp --tcp-flags ALL NONE -s 192.168.101.82 -j LOG --log-prefix "NULL SCAN DETECTED: "
+# FIN scan
+sudo iptables -A INPUT -p tcp --tcp-flags ALL FIN -s 192.168.101.82 -j LOG --log-prefix "FIN SCAN DETECTED: "
+# XMAS scan
+sudo iptables -A INPUT -p tcp --tcp-flags ALL FIN,PSH,URG -s 192.168.101.82 -j LOG --log-prefix "XMAS SCAN DETECTED: "
+
+# Drop paket yang terindikasi
+# NULL scan
+sudo iptables -A INPUT -p tcp --tcp-flags ALL NONE -s 192.168.101.82 -j DROP
+# FIN scan
+sudo iptables -A INPUT -p tcp --tcp-flags ALL FIN -s 192.168.101.82 -j DROP
+# XMAS scan
+sudo iptables -A INPUT -p tcp --tcp-flags ALL FIN,PSH,URG -s 192.168.101.82 -j DROP
+
+4.IP Spoofing (aturan nya harus diatas SYN FLOOD tidak bisa dibawah)
+# IDS
+sudo iptables -A INPUT -s 192.168.101.82 -j LOG --log-prefix "SPOOF DETECTED: "
+
+# IPS
+sudo iptables -A INPUT -s 192.168.101.82 -j DROP
+
+5.PING OF DEATH
+# IDS
+sudo iptables -A INPUT -p icmp --icmp-type echo-request -s 192.168.101.82 -m length --length 1500:65535 -j LOG --log-prefix "Ping Of Death DETECTED: "
+
+# IPS
+sudo iptables -A INPUT -p icmp --icmp-type echo-request -s 192.168.101.82 -m length --length 1500:65535 -j DROP
+
+6. UDP FLOOD
+# IDS
+sudo iptables -A INPUT -p udp -s 192.168.101.99 -m limit --limit 2/second --limit-burst 5 -j ACCEPT
+sudo iptables -A INPUT -p udp -s 192.168.101.82 -j LOG --log-prefix "UDP FLOOD DETECTED: "
+
+# IPS
+sudo iptables -A INPUT -p udp -s 192.168.101.82 -j DROP
+
+   
+
+7. BRUTE FORCE 
+# IDS 
+Brute force SSH (khusus port 22)
+sudo iptables -A INPUT -p tcp --dport 22 --syn -m recent --set --name SSHBRUTE --rsource
+sudo iptables -A INPUT -p tcp --dport 22 --syn -m recent --update --seconds 60 --hitcount 5 --name SSHBRUTE --rsource -j LOG --log-prefix "BRUTE FORCE DETECTED: "
+# IPS
+sudo iptables -A INPUT -p tcp --dport 22 --syn -m recent --update --seconds 60 --hitcount 5 --name SSHBRUTE --rsource -j DROP
+
+nameserver 192.168.101.1
+
+sudo iptables -A INPUT -p tcp --dport 22 -j ACCEPT
+sudo systemctl networking restart
+
+https://chatgpt.com/share/6862a32b-ede4-800b-b5f6-e5017b8ff650
+
+/var/www/html/DVWA$ cd ../../../../
+cd home
+
+ls /usr/share/wordlists/
+sudo gzip -d /usr/share/wordlists/rockyou.txt.gz
+
+sudo journalctl -kf | grep "BRUTEFORCE DETECTED"
+
+sudo iptables -R INPUT -p udp -s 192.168.101.99 -m limit --limit 2/second --limit-burst 5 -j LOG --log-prefix "UDP FLOOD DETECTED: "
+
+cd /var/www/html
+sudo git clone https://github.com/digininja/DVWA.git
+sudo chown -R www-data:www-data DVWA
+
+   CREATE DATABASE dvwa;
+   CREATE USER 'dvwauser'@'localhost' IDENTIFIED BY 'password';
+   GRANT ALL PRIVILEGES ON dvwa.* TO 'dvwauser'@'localhost';
+   FLUSH PRIVILEGES;
+   EXIT;
+
+   cd /var/www/html/DVWA/config
+   sudo cp config.inc.php.dist config.inc.php
+   sudo nano config.inc.php
+
+  sqlmap -u "http://192.168.101.98/DVWA/vulnerabilities/sqli/?id=1&Submit=Submit" --cookie="PHPSESSID=2b1c3a4e5f6g7h8i9j0k; security=low" --batch --dbs
+
+
+✅ 4. Tambahkan Filter Khusus rsyslog (Jika perlu)
+Kadang log dari iptables tidak masuk ke syslog, tapi ke tempat lain. Maka tambahkan aturan filter khusus:
+
+sudo nano /etc/rsyslog.d/10-iptables.conf
+Isi:
+Edit
+:msg, contains, "UDP FLOOD DETECTED" /var/log/syslog
+& stop
+Lalu restart rsyslog:
+
+sudo systemctl restart rsyslog
+✅ 5. Pastikan Kernel Logging Diperbolehkan
+Cek dengan:
+
+bash
+Salin
+Edit
+sudo dmesg | grep "UDP FLOOD DETECTED"
+Jika log muncul di dmesg tapi tidak muncul di syslog, berarti rsyslog belum tangkap log dari kernel. Maka kembali ke langkah 4.
+
+
+# Setiap koneksi baru ke port 22, catat IP-nya
+sudo iptables -A INPUT -p tcp --dport 22 --syn -m recent --set --name SSHBRUTE --rsource
+
+# Jika dalam 60 detik ada lebih dari 5 koneksi baru dari IP yang sama, log dan drop
+sudo iptables -A INPUT -p tcp --dport 22 --syn -m recent --update --seconds 60 --hitcount 5 --name SSHBRUTE --rsource -j LOG --log-prefix "BRUTE FORCE DETECTED: "
+sudo iptables -A INPUT -p tcp --dport 22 --syn -m recent --update --seconds 60 --hitcount 5 --name SSHBRUTE --rsource -j DROP
+
+ncrack -U <user.txt> -P <pass.txt> ssh://<IP_UBUNTU_SERVER>
+hydra -t 1 -l <username> -P <wordlist.txt> ssh://<IP_UBUNTU_SERVER>
+
+   53  3148            6    --  *      *       0.0.0.0/0            0.0.0.0/0            tcp dpt:22 flags:0x17/0x02 recent: SET name: SSHBRUTE side: source mask: 255.255.255.255
+   29  1740 LOG        6    --  *      *       0.0.0.0/0            0.0.0.0/0            tcp dpt:22 flags:0x17/0x02 recent: UPDATE seconds: 60 hit_count: 5 name: SSHBRUTE side: source mask: 255.255.255.255 LOG flags 0 level 4 prefix "BRUTE FORCE DETECTED: "
+   24  1440 DROP       6    --  *      *       0.0.0.0/0            0.0.0.0/0            tcp dpt:22 flags:0x17/0x02 recent: UPDATE seconds: 60 hit_count: 5 name: SSHBRUTE side: source mask: 255.255.255.255
+
+tinggal synflood (gk kedetect), brute force(gk kedetect) dan ip spoof(harus diatas port scanning)
+
+sudo iptables -A INPUT -p udp --dport 80 -m limit --limit 20/second --limit-burst 40 -j RETURN
+sudo iptables -A INPUT -p udp --dport 80 -j LOG --log-prefix "UDP FLOOD DETECTED: "
+sudo iptables -A INPUT -p udp --dport 80 -j DROP
+
+qlhi qzec ewje wapz
+ sudo python3 notif_combined.py
